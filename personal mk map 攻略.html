@@ -212,6 +212,10 @@ input,select,textarea{font-size:16px!important}
    <button class="primary" id="modeCircuit">🏁 周回</button>
    <button class="secondary" id="modeRoad">🛣 道中</button>
   </div>
+  <div class="row hidden" id="roadPickRow" style="margin-top:8px">
+   <button class="primary" id="pickOriginFirst">出発から選ぶ</button>
+   <button class="secondary" id="pickDestFirst">終点から選ぶ</button>
+  </div>
   <div class="grid" id="courseGrid"></div>
   <div style="margin-top:8px;text-align:right" id="resetArea" class="hidden">
    <button class="secondary tiny" id="resetSelection">↻ 選び直す</button>
@@ -236,6 +240,10 @@ input,select,textarea{font-size:16px!important}
    <span id="todoSelectionGuide" style="font-weight:bold;color:var(--green2);font-size:13px">サーキットを1つ選択してください</span>
   </div>
   <h3 style="margin-top:12px" id="todoGridTitle">サーキットを選択</h3>
+  <div class="row hidden" id="todoPickRow" style="margin-top:8px">
+   <button class="primary" id="todoPickOriginFirst">出発から選ぶ</button>
+   <button class="secondary" id="todoPickDestFirst">終点から選ぶ</button>
+  </div>
   <div class="grid" id="todoCourseGrid"></div>
   <div style="margin-top:8px;text-align:right" id="todoResetArea" class="hidden">
    <button class="secondary tiny" id="todoResetSelection">↻ 選び直す</button>
@@ -496,6 +504,14 @@ Object.entries(routeData).forEach(([from,list])=>{
 const routeCount=Object.values(allowedDestinations).reduce((n,a)=>n+a.length,0);
 if(routeCount!==202)console.error('道中ルート件数が202ではありません:',routeCount);
 
+/* 終点→出発の逆引き（終点から選ぶモード用） */
+const allowedOrigins={};
+Object.entries(allowedDestinations).forEach(([origin,dests])=>{
+ dests.forEach(d=>{
+  (allowedOrigins[d]=allowedOrigins[d]||[]).push(origin);
+ });
+});
+
 /* コースカラー */
 const courseColors={
 'マリオブラザーズサーキット':'#E85D5D','トロフィーシティ':'#E5B84B',
@@ -538,6 +554,7 @@ let courseMode='circuit';
 let selectedCircuit=circuits[0];
 let roadOrigin=null;
 let roadDestination=null;
+let roadPickMode='origin';
 
 try{
  const raw=localStorage.getItem(KEY);
@@ -671,6 +688,7 @@ function renderMap(){
 
  if(courseMode==='circuit'){
   resetArea.classList.add('hidden');
+  document.getElementById('roadPickRow').classList.add('hidden');
   title.textContent='サーキットを選択';
   guide.textContent='選択中: '+selectedCircuit;
   note.textContent='周回モードでは40コースから選べます。';
@@ -683,41 +701,78 @@ style="${getCourseStyle(c)}"
   `).join('');
  }else{
   resetArea.classList.remove('hidden');
-  title.textContent=roadOrigin?'到着コースを選択':'出発コースを選択';
+  document.getElementById('roadPickRow').classList.remove('hidden');
 
-  if(!roadOrigin)guide.textContent='1/2 出発コースを選んでください';
-  else if(!roadDestination)guide.textContent='出発：'+roadOrigin+'　→　到着コースを選んでください';
-  else guide.textContent='選択完了：'+roadOrigin+' → '+roadDestination;
+  if(roadPickMode==='dest'){
+   title.textContent=roadDestination?'出発コースを選択':'終点コースを選択';
 
-  note.textContent='出発コースを選ぶと、接続している到着コースだけ選択できます。出発・到着の向きも区別しています。';
+   if(!roadDestination)guide.textContent='1/2 終点コースを選んでください';
+   else if(!roadOrigin)guide.textContent='終点：'+roadDestination+'　→　出発コースを選んでください';
+   else guide.textContent='選択完了：'+roadOrigin+' → '+roadDestination;
 
-  const choices=roadOrigin
-   ?(allowedDestinations[roadOrigin]||[])
-   :roadCourses.filter(c=>Array.isArray(allowedDestinations[c])&&allowedDestinations[c].length>0);
+   note.textContent='終点コースを選ぶと、そこに行ける出発コースだけ選択できます。';
 
-  grid.innerHTML=roadCourses.map(c=>{
-   const isOrigin=c===roadOrigin;
-   const isDest=c===roadDestination;
-   const enabled=roadOrigin?(choices.includes(c)||isOrigin):choices.includes(c);
-   const cls=isOrigin?'origin':isDest?'destination':'';
-   return `
-    <button class="course ${cls}"
-     style="${getCourseStyle(c)}"
-     ${enabled?'':'disabled'}
-     onclick="selectRoadCourse('${esc(c)}')">
-     <strong>${esc(c)}</strong>
-    </button>
-   `;
-  }).join('');
+   const choices=roadDestination
+    ?(allowedOrigins[roadDestination]||[])
+    :roadCourses.filter(c=>Array.isArray(allowedOrigins[c])&&allowedOrigins[c].length>0);
+
+   grid.innerHTML=roadCourses.map(c=>{
+    const isOrigin=c===roadOrigin;
+    const isDest=c===roadDestination;
+    const enabled=roadDestination?(choices.includes(c)||isDest):choices.includes(c);
+    const cls=isOrigin?'origin':isDest?'destination':'';
+    return `
+     <button class="course ${cls}"
+      style="${getCourseStyle(c)}"
+      ${enabled?'':'disabled'}
+      onclick="selectRoadCourse('${esc(c)}')">
+      <strong>${esc(c)}</strong>
+     </button>
+    `;
+   }).join('');
+  }else{
+   title.textContent=roadOrigin?'到着コースを選択':'出発コースを選択';
+
+   if(!roadOrigin)guide.textContent='1/2 出発コースを選んでください';
+   else if(!roadDestination)guide.textContent='出発：'+roadOrigin+'　→　到着コースを選んでください';
+   else guide.textContent='選択完了：'+roadOrigin+' → '+roadDestination;
+
+   note.textContent='出発コースを選ぶと、接続している到着コースだけ選択できます。出発・到着の向きも区別しています。';
+
+   const choices=roadOrigin
+    ?(allowedDestinations[roadOrigin]||[])
+    :roadCourses.filter(c=>Array.isArray(allowedDestinations[c])&&allowedDestinations[c].length>0);
+
+   grid.innerHTML=roadCourses.map(c=>{
+    const isOrigin=c===roadOrigin;
+    const isDest=c===roadDestination;
+    const enabled=roadOrigin?(choices.includes(c)||isOrigin):choices.includes(c);
+    const cls=isOrigin?'origin':isDest?'destination':'';
+    return `
+     <button class="course ${cls}"
+      style="${getCourseStyle(c)}"
+      ${enabled?'':'disabled'}
+      onclick="selectRoadCourse('${esc(c)}')">
+      <strong>${esc(c)}</strong>
+     </button>
+    `;
+   }).join('');
+  }
  }
 }
 
 function selectCircuitCourse(c){selectedCircuit=c;renderMap();}
 
 function selectRoadCourse(c){
- if(!roadOrigin){roadOrigin=c;roadDestination=null;}
- else if(c===roadOrigin){roadOrigin=null;roadDestination=null;}
- else if((allowedDestinations[roadOrigin]||[]).includes(c)){roadDestination=c;}
+ if(roadPickMode==='dest'){
+  if(!roadDestination){roadDestination=c;roadOrigin=null;}
+  else if(c===roadDestination){roadDestination=null;roadOrigin=null;}
+  else if((allowedOrigins[roadDestination]||[]).includes(c)){roadOrigin=c;}
+ }else{
+  if(!roadOrigin){roadOrigin=c;roadDestination=null;}
+  else if(c===roadOrigin){roadOrigin=null;roadDestination=null;}
+  else if((allowedDestinations[roadOrigin]||[]).includes(c)){roadDestination=c;}
+ }
  renderMap();
 }
 
@@ -752,6 +807,16 @@ document.getElementById('modeRoad').onclick=()=>{
  resetRoad();
 };
 document.getElementById('resetSelection').onclick=resetRoad;
+
+/* 出発から選ぶ／終点から選ぶ の切り替え（道中のみ） */
+function setRoadPickMode(m){
+ roadPickMode=m;
+ document.getElementById('pickOriginFirst').className=m==='origin'?'primary':'secondary';
+ document.getElementById('pickDestFirst').className=m==='dest'?'primary':'secondary';
+ resetRoad();
+}
+document.getElementById('pickOriginFirst').onclick=()=>setRoadPickMode('origin');
+document.getElementById('pickDestFirst').onclick=()=>setRoadPickMode('dest');
 
 /* コースを開く */
 document.getElementById('openSelectedCourse').onclick=()=>{
@@ -967,6 +1032,7 @@ let todoMode='circuit';
 let todoSelectedCircuit=circuits[0];
 let todoRoadOrigin=null;
 let todoRoadDestination=null;
+let todoPickMode='origin';
 
 function renderTodoCoursePicker(){
  const grid=document.getElementById('todoCourseGrid');
@@ -976,6 +1042,7 @@ function renderTodoCoursePicker(){
 
  if(todoMode==='circuit'){
   reset.classList.add('hidden');
+  document.getElementById('todoPickRow').classList.add('hidden');
   title.textContent='サーキットを選択';
   guide.textContent='選択中：'+todoSelectedCircuit;
   grid.innerHTML=circuits.map(c=>`
@@ -987,39 +1054,74 @@ function renderTodoCoursePicker(){
   `).join('');
  }else{
   reset.classList.remove('hidden');
-  title.textContent=todoRoadOrigin?'到着コースを選択':'出発コースを選択';
+  document.getElementById('todoPickRow').classList.remove('hidden');
 
-  if(!todoRoadOrigin)guide.textContent='1/2 出発コースを選んでください';
-  else if(!todoRoadDestination)guide.textContent='出発：'+todoRoadOrigin+' → 到着コースを選んでください';
-  else guide.textContent='選択完了：'+todoRoadOrigin+' → '+todoRoadDestination;
+  if(todoPickMode==='dest'){
+   title.textContent=todoRoadDestination?'出発コースを選択':'終点コースを選択';
 
-  const choices=todoRoadOrigin
-   ?(allowedDestinations[todoRoadOrigin]||[])
-   :courseList.filter(c=>Array.isArray(allowedDestinations[c])&&allowedDestinations[c].length>0);
+   if(!todoRoadDestination)guide.textContent='1/2 終点コースを選んでください';
+   else if(!todoRoadOrigin)guide.textContent='終点：'+todoRoadDestination+'　→　出発コースを選んでください';
+   else guide.textContent='選択完了：'+todoRoadOrigin+' → '+todoRoadDestination;
 
-  grid.innerHTML=roadCourses.map(c=>{
-   const isOrigin=c===todoRoadOrigin;
-   const isDest=c===todoRoadDestination;
-   const enabled=todoRoadOrigin?(choices.includes(c)||isOrigin):choices.includes(c);
-   const cls=isOrigin?'origin':isDest?'destination':'';
-   return `
-    <button class="course ${cls}"
-  style="${getCourseStyle(c)}"
-     ${enabled?'':'disabled'}
-     onclick="selectTodoRoad('${esc(c)}')">
-     <strong>${esc(c)}</strong>
-    </button>
-   `;
-  }).join('');
+   const choices=todoRoadDestination
+    ?(allowedOrigins[todoRoadDestination]||[])
+    :courseList.filter(c=>Array.isArray(allowedOrigins[c])&&allowedOrigins[c].length>0);
+
+   grid.innerHTML=roadCourses.map(c=>{
+    const isOrigin=c===todoRoadOrigin;
+    const isDest=c===todoRoadDestination;
+    const enabled=todoRoadDestination?(choices.includes(c)||isDest):choices.includes(c);
+    const cls=isOrigin?'origin':isDest?'destination':'';
+    return `
+     <button class="course ${cls}"
+   style="${getCourseStyle(c)}"
+      ${enabled?'':'disabled'}
+      onclick="selectTodoRoad('${esc(c)}')">
+      <strong>${esc(c)}</strong>
+     </button>
+    `;
+   }).join('');
+  }else{
+   title.textContent=todoRoadOrigin?'到着コースを選択':'出発コースを選択';
+
+   if(!todoRoadOrigin)guide.textContent='1/2 出発コースを選んでください';
+   else if(!todoRoadDestination)guide.textContent='出発：'+todoRoadOrigin+' → 到着コースを選んでください';
+   else guide.textContent='選択完了：'+todoRoadOrigin+' → '+todoRoadDestination;
+
+   const choices=todoRoadOrigin
+    ?(allowedDestinations[todoRoadOrigin]||[])
+    :courseList.filter(c=>Array.isArray(allowedDestinations[c])&&allowedDestinations[c].length>0);
+
+   grid.innerHTML=roadCourses.map(c=>{
+    const isOrigin=c===todoRoadOrigin;
+    const isDest=c===todoRoadDestination;
+    const enabled=todoRoadOrigin?(choices.includes(c)||isOrigin):choices.includes(c);
+    const cls=isOrigin?'origin':isDest?'destination':'';
+    return `
+     <button class="course ${cls}"
+   style="${getCourseStyle(c)}"
+      ${enabled?'':'disabled'}
+      onclick="selectTodoRoad('${esc(c)}')">
+      <strong>${esc(c)}</strong>
+     </button>
+    `;
+   }).join('');
+  }
  }
 }
 
 function selectTodoCircuit(c){todoSelectedCircuit=c;renderTodoCoursePicker();}
 
 function selectTodoRoad(c){
- if(!todoRoadOrigin){todoRoadOrigin=c;todoRoadDestination=null;}
- else if(c===todoRoadOrigin){todoRoadOrigin=null;todoRoadDestination=null;}
- else if((allowedDestinations[todoRoadOrigin]||[]).includes(c)){todoRoadDestination=c;}
+ if(todoPickMode==='dest'){
+  if(!todoRoadDestination){todoRoadDestination=c;todoRoadOrigin=null;}
+  else if(c===todoRoadDestination){todoRoadDestination=null;todoRoadOrigin=null;}
+  else if((allowedOrigins[todoRoadDestination]||[]).includes(c)){todoRoadOrigin=c;}
+ }else{
+  if(!todoRoadOrigin){todoRoadOrigin=c;todoRoadDestination=null;}
+  else if(c===todoRoadOrigin){todoRoadOrigin=null;todoRoadDestination=null;}
+  else if((allowedDestinations[todoRoadOrigin]||[]).includes(c)){todoRoadDestination=c;}
+ }
  renderTodoCoursePicker();
 }
 
@@ -1042,6 +1144,15 @@ document.getElementById('todoModeRoad').onclick=()=>{
 };
 
 document.getElementById('todoResetSelection').onclick=resetTodoRoad;
+
+function setTodoPickMode(m){
+ todoPickMode=m;
+ document.getElementById('todoPickOriginFirst').className=m==='origin'?'primary':'secondary';
+ document.getElementById('todoPickDestFirst').className=m==='dest'?'primary':'secondary';
+ resetTodoRoad();
+}
+document.getElementById('todoPickOriginFirst').onclick=()=>setTodoPickMode('origin');
+document.getElementById('todoPickDestFirst').onclick=()=>setTodoPickMode('dest');
 
 function getTodoSelectedCourse(){
  if(todoMode==='circuit')return todoSelectedCircuit;
